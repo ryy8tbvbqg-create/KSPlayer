@@ -531,11 +531,21 @@ public extension KSOptions {
         KSLog("[audio] currentRoute max channels: \(maxRouteChannelsCount)")
         var channelCount = channelCount
         if channelCount > 2 {
-            let minChannels = min(maximumOutputNumberOfChannels, channelCount)
+            // StreamHub fork patch: also clamp by `maxRouteChannelsCount`.
+            // On tvOS → HDMI → stereo TV, `maximumOutputNumberOfChannels`
+            // reports what HDMI *could* carry (6 for 5.1 capability), not
+            // what the TV actually plays (2). Using only the system max
+            // here leaves the resampler running a 6-channel pipeline that
+            // the engine then has to mix down to 2, which overflows the
+            // CircularBuffer at ~14–19 min on real 5.1+ sources played
+            // to stereo TVs.
+            let minChannels = min(
+                maximumOutputNumberOfChannels,
+                channelCount,
+                AVAudioChannelCount(maxRouteChannelsCount)
+            )
             #if os(tvOS) || targetEnvironment(simulator)
             if !(isUseAudioRenderer && isSpatialAudioEnabled) {
-                // 不要用maxRouteChannelsCount来判断，有可能会不准。导致多音道设备也返回2（一开始播放一个2声道，就容易出现），也不能用outputNumberOfChannels来判断，有可能会返回2
-//                channelCount = AVAudioChannelCount(min(AVAudioSession.sharedInstance().outputNumberOfChannels, maxRouteChannelsCount))
                 channelCount = minChannels
             }
             #else
